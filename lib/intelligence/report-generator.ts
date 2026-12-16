@@ -11,87 +11,105 @@ import type { CategoryDiagnostic } from "@/types/research";
 import { CATEGORY_LABELS } from "@/lib/utils/session-store";
 
 const confidenceEnum = z.enum(["CONFIRMED", "LIKELY", "UNVERIFIED"]);
+const optArray = <T extends z.ZodTypeAny>(item: T) =>
+  z
+    .array(item)
+    .nullish()
+    .transform((v) => v ?? []);
 
 const aiReportSchema = z.object({
-  executiveAssessment: z.string(),
-  experienceSummary: z.string(),
-  whatTheyActuallyDo: z.object({
-    summary: z.string(),
-    technicalDomains: z.array(z.string()),
-    leadershipAndManagement: z.array(z.string()),
-    confirmedResponsibilities: z.array(
-      z.object({
-        statement: z.string(),
-        domain: z.string(),
-        evidenceIds: z.array(z.string()),
-      })
-    ),
-    inferredResponsibilities: z.array(
-      z.object({
-        statement: z.string(),
-        domain: z.string(),
-        evidenceIds: z.array(z.string()),
-      })
-    ),
-    documentedProjectsSummary: z.array(z.string()),
-  }),
-  careerTimeline: z.array(
+  executiveAssessment: z.string().default("Summary unavailable from collected evidence."),
+  experienceSummary: z.string().default("Experience summary unavailable from collected evidence."),
+  whatTheyActuallyDo: z
+    .object({
+      summary: z.string().default(""),
+      technicalDomains: optArray(z.string()),
+      leadershipAndManagement: optArray(z.string()),
+      confirmedResponsibilities: optArray(
+        z.object({
+          statement: z.string(),
+          domain: z.string().default("General"),
+          evidenceIds: optArray(z.string()),
+        })
+      ),
+      inferredResponsibilities: optArray(
+        z.object({
+          statement: z.string(),
+          domain: z.string().default("General"),
+          evidenceIds: optArray(z.string()),
+        })
+      ),
+      documentedProjectsSummary: optArray(z.string()),
+    })
+    .default({
+      summary: "",
+      technicalDomains: [],
+      leadershipAndManagement: [],
+      confirmedResponsibilities: [],
+      inferredResponsibilities: [],
+      documentedProjectsSummary: [],
+    }),
+  careerTimeline: optArray(
     z.object({
       employer: z.string(),
       title: z.string(),
-      timeframe: z.string(),
-      location: z.string().optional(),
-      summary: z.string(),
-      confidence: confidenceEnum,
-      evidenceIds: z.array(z.string()),
+      timeframe: z.string().default("Dates not publicly specified"),
+      location: z.string().nullish(),
+      summary: z.string().default(""),
+      confidence: confidenceEnum.default("LIKELY"),
+      evidenceIds: optArray(z.string()),
     })
   ),
-  digitalFootprint: z.array(
+  digitalFootprint: optArray(
     z.object({
       platform: z.string(),
       handleOrLabel: z.string(),
       url: z.string(),
-      confidence: confidenceEnum,
-      evidenceSummary: z.string(),
+      confidence: confidenceEnum.default("LIKELY"),
+      evidenceSummary: z.string().default(""),
     })
   ),
-  projectsAndPublications: z.array(
+  projectsAndPublications: optArray(
     z.object({
       title: z.string(),
-      type: z.enum(["project", "article", "research", "portfolio", "talk"]),
-      publisherOrHost: z.string(),
-      date: z.string().optional(),
-      summary: z.string(),
-      confidence: confidenceEnum,
+      type: z
+        .enum(["project", "article", "research", "portfolio", "talk"])
+        .default("project"),
+      publisherOrHost: z.string().default("Public Web"),
+      date: z.string().nullish(),
+      summary: z.string().default(""),
+      confidence: confidenceEnum.default("LIKELY"),
       url: z.string(),
     })
   ),
-  certificationsAndAchievements: z.array(
+  certificationsAndAchievements: optArray(
     z.object({
       title: z.string(),
-      issuer: z.string(),
-      date: z.string().optional(),
-      verificationSource: z.string(),
+      issuer: z.string().default("Unknown Issuer"),
+      date: z.string().nullish(),
+      verificationSource: z.string().default("Public Registry"),
       url: z.string(),
-      confidence: confidenceEnum,
+      confidence: confidenceEnum.default("LIKELY"),
     })
   ),
-  publicMentions: z.array(
+  publicMentions: optArray(
     z.object({
       title: z.string(),
-      medium: z.enum([
-        "news",
-        "interview",
-        "conference",
-        "announcement",
-        "podcast",
-        "event",
-      ]),
-      outlet: z.string(),
-      date: z.string().optional(),
-      excerpt: z.string(),
+      medium: z
+        .enum([
+          "news",
+          "interview",
+          "conference",
+          "announcement",
+          "podcast",
+          "event",
+        ])
+        .default("news"),
+      outlet: z.string().default("Public Outlet"),
+      date: z.string().nullish(),
+      excerpt: z.string().default(""),
       url: z.string(),
-      confidence: confidenceEnum,
+      confidence: confidenceEnum.default("LIKELY"),
     })
   ),
 });
@@ -154,12 +172,29 @@ export async function generateStructuredReport(params: {
   evidence: EvidenceItem[];
   diagnostics: Record<DiscoveryCategory, CategoryDiagnostic>;
 }): Promise<FootprintReport> {
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
-  if (!apiKey) {
-    throw new Error("OPENAI_API_KEY is not configured.");
+  const groqKey = process.env.GROQ_API_KEY?.trim();
+  const openaiKey = process.env.OPENAI_API_KEY?.trim();
+
+  if (!groqKey && !openaiKey) {
+    throw new Error(
+      "No LLM API key configured. Set GROQ_API_KEY or OPENAI_API_KEY."
+    );
   }
 
-  const openai = new OpenAI({ apiKey });
+  const useGroq = Boolean(groqKey);
+  const client = useGroq
+    ? new OpenAI({
+        apiKey: groqKey,
+        baseURL: "https://api.groq.com/openai/v1",
+      })
+    : new OpenAI({ apiKey: openaiKey });
+
+  const modelName = useGroq
+    ? process.env.GROQ_MODEL?.trim() || "openai/gpt-oss-120b"
+    : process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini";
+
+  const groqFallbacks = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"];
+
   const evidenceMap = new Map(params.evidence.map((e) => [e.id, e]));
 
   // Cap payload to top 16 highest-signal items with concise excerpts to minimize OpenAI token usage
@@ -178,7 +213,7 @@ CRITICAL EPISTEMIC RULES:
 4. Every responsibility MUST reference real "evidenceIds" from the provided EvidenceItem list.
 5. Every URL in digitalFootprint, projectsAndPublications, certificationsAndAchievements, and publicMentions MUST come verbatim from the provided EvidenceItem list or the seed linkedinUrl.
 6. If a section has no supporting evidence (e.g., no certifications found), return an empty array [] rather than guessing or padding.
-7. Output valid JSON matching the exact schema requested.`;
+7. Output a SINGLE flat JSON object containing ALL 8 top-level keys shown in requiredJsonShape (executiveAssessment, experienceSummary, whatTheyActuallyDo, careerTimeline, digitalFootprint, projectsAndPublications, certificationsAndAchievements, publicMentions). Never nest them inside a wrapper key and never omit any key.`;
 
   const userPrompt = JSON.stringify(
     {
@@ -191,8 +226,8 @@ CRITICAL EPISTEMIC RULES:
         category: e.category,
         confidence: e.confidence,
         publishedDate: e.publishedDate,
-        relevantExcerpt: e.relevantExcerpt,
-        supportingSignals: e.supportingSignals,
+        relevantExcerpt: e.relevantExcerpt.slice(0, 300),
+        supportingSignals: e.supportingSignals.slice(0, 4),
       })),
       requiredJsonShape: {
         executiveAssessment: "string (2-3 crisp analytical sentences grounded in collected evidence)",
@@ -267,23 +302,66 @@ CRITICAL EPISTEMIC RULES:
     2
   );
 
-  const completion = await openai.chat.completions.create({
-    model: process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini",
-    temperature: 0.15,
-    response_format: { type: "json_object" },
-    messages: [
-      { role: "system", content: systemPrompt },
-      { role: "user", content: userPrompt },
-    ],
-  });
+  const candidateModels = useGroq
+    ? Array.from(new Set([modelName, ...groqFallbacks]))
+    : [modelName];
 
-  const rawContent = completion.choices[0]?.message?.content;
-  if (!rawContent) {
-    throw new Error("OpenAI returned an empty response during report synthesis.");
+  let rawContent: string | null | undefined;
+  let lastError: unknown;
+
+  for (const candidate of candidateModels) {
+    for (const useJsonMode of [true, false]) {
+      try {
+        const completion = await client.chat.completions.create({
+          model: candidate,
+          temperature: 0.15,
+          max_tokens: 8192,
+          ...(useJsonMode ? { response_format: { type: "json_object" } } : {}),
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userPrompt },
+          ],
+        });
+        rawContent = completion.choices[0]?.message?.content;
+        if (rawContent) break;
+      } catch (err) {
+        lastError = err;
+        const status = (err as { status?: number })?.status;
+        if (useGroq && status === 400 && useJsonMode) {
+          // Retry same model without strict server-side json_object validation
+          continue;
+        }
+        if (useGroq && status === 404) {
+          break;
+        }
+        throw err;
+      }
+    }
+    if (rawContent) break;
   }
 
-  const parsedJson = JSON.parse(rawContent);
-  const validated = aiReportSchema.parse(parsedJson);
+  if (!rawContent) {
+    if (lastError instanceof Error) throw lastError;
+    throw new Error("LLM returned an empty response during report synthesis.");
+  }
+
+  const stripped = rawContent
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+  const jsonMatch = /\{[\s\S]*\}/.exec(stripped);
+  const cleanedJson = jsonMatch ? jsonMatch[0] : stripped;
+  const parsedJson = JSON.parse(cleanedJson);
+  const unwrappedJson =
+    parsedJson &&
+    typeof parsedJson === "object" &&
+    !("whatTheyActuallyDo" in parsedJson) &&
+    Object.keys(parsedJson).length === 1 &&
+    typeof Object.values(parsedJson)[0] === "object"
+      ? Object.values(parsedJson)[0]
+      : parsedJson;
+  const validated = aiReportSchema.parse(unwrappedJson);
 
   // Filter URLs to ensure strictly grounded citations
   const allowedUrls = new Set<string>([
@@ -334,7 +412,7 @@ CRITICAL EPISTEMIC RULES:
       employer: entry.employer,
       title: entry.title,
       timeframe: entry.timeframe,
-      location: entry.location,
+      location: entry.location ?? undefined,
       summary: entry.summary,
       confidence: entry.confidence,
       citations: resolveCitations(entry.evidenceIds, evidenceMap),
@@ -342,16 +420,15 @@ CRITICAL EPISTEMIC RULES:
     digitalFootprint: validated.digitalFootprint.filter((d) =>
       allowedUrls.has(d.url)
     ),
-    projectsAndPublications: validated.projectsAndPublications.filter((p) =>
-      allowedUrls.has(p.url)
-    ),
-    certificationsAndAchievements:
-      validated.certificationsAndAchievements.filter((c) =>
-        allowedUrls.has(c.url)
-      ),
-    publicMentions: validated.publicMentions.filter((m) =>
-      allowedUrls.has(m.url)
-    ),
+    projectsAndPublications: validated.projectsAndPublications
+      .filter((p) => allowedUrls.has(p.url))
+      .map((p) => ({ ...p, date: p.date ?? undefined })),
+    certificationsAndAchievements: validated.certificationsAndAchievements
+      .filter((c) => allowedUrls.has(c.url))
+      .map((c) => ({ ...c, date: c.date ?? undefined })),
+    publicMentions: validated.publicMentions
+      .filter((m) => allowedUrls.has(m.url))
+      .map((m) => ({ ...m, date: m.date ?? undefined })),
     researchGaps: buildResearchGaps(params.diagnostics),
     sources: params.evidence.map((ev) => ({
       id: ev.id,

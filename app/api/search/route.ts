@@ -6,6 +6,7 @@ import {
   canonicalizeUrl,
   searchCategory,
 } from "@/lib/search/brave";
+import { searchCategoryWithOpenSources } from "@/lib/search/open-discovery";
 import {
   getApiKeyStatus,
   getSession,
@@ -42,14 +43,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const apiKeyStatus = getApiKeyStatus();
-    if (!apiKeyStatus.braveConfigured) {
-      return NextResponse.json(
-        { error: "BRAVE_SEARCH_API_KEY is not configured." },
-        { status: 400 }
-      );
-    }
-
     const identity = session.identity;
     if (!identity || !identity.fullName) {
       return NextResponse.json(
@@ -58,18 +51,25 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const apiKeyStatus = getApiKeyStatus();
     const identityContext =
       session.identityContext || buildIdentityContext(identity);
-    const queryMap = buildCategoryQueries(identityContext);
-
     const categoriesToRun = requestedCategory
       ? [requestedCategory]
       : ALL_CATEGORIES;
 
-    // Run requested category(ies) cleanly in parallel with per-category error isolation
-    const outcomes = await Promise.all(
-      categoriesToRun.map((cat) => searchCategory(cat, queryMap[cat]))
-    );
+    const outcomes = apiKeyStatus.braveConfigured
+      ? await (() => {
+          const queryMap = buildCategoryQueries(identityContext);
+          return Promise.all(
+            categoriesToRun.map((cat) => searchCategory(cat, queryMap[cat]))
+          );
+        })()
+      : await Promise.all(
+          categoriesToRun.map((cat) =>
+            searchCategoryWithOpenSources(cat, identityContext)
+          )
+        );
 
     const updated = updateSession(sessionId, (current) => {
       const seen = new Set(current.rawResults.map((r) => canonicalizeUrl(r.url)));
@@ -105,6 +105,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       sessionId,
+      searchProvider: apiKeyStatus.searchProvider,
       identityContext,
       resultsAdded: outcomes.flatMap((o) => o.results),
       diagnostics: outcomes.map((o) => o.diagnostic),

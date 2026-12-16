@@ -97,8 +97,11 @@ export function ResearchSessionClient({
         "personal_websites",
       ];
 
+      const searchLabel = activeSession.apiKeyStatus.braveConfigured
+        ? "Querying Brave Search"
+        : "Querying open public APIs";
       for (const cat of categories) {
-        updateStep(CATEGORY_TO_STEP[cat], "running", "Querying Brave Search");
+        updateStep(CATEGORY_TO_STEP[cat], "running", searchLabel);
       }
 
       const executeCategory = async (cat: DiscoveryCategory) => {

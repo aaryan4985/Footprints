@@ -40,6 +40,9 @@ export interface ApiKeyStatus {
   braveConfigured: boolean;
   firecrawlConfigured: boolean;
   openaiConfigured: boolean;
+  groqConfigured: boolean;
+  searchProvider: "brave" | "open_discovery";
+  llmProvider: "groq" | "openai" | "none";
   missingRequired: string[];
   canRunLive: boolean;
 }

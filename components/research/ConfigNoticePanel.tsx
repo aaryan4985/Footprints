@@ -17,20 +17,26 @@ export function ConfigNoticePanel({
 }) {
   const keys = [
     {
-      name: "BRAVE_SEARCH_API_KEY",
-      role: "Primary multi-category web discovery",
-      configured: apiKeyStatus.braveConfigured,
-      required: true,
+      name: "GROQ_API_KEY",
+      role: "Structured dossier synthesis (free tier supported via Groq)",
+      configured: apiKeyStatus.groqConfigured,
+      required: !apiKeyStatus.openaiConfigured,
     },
     {
       name: "OPENAI_API_KEY",
-      role: "Evidence-bound structured dossier synthesis",
+      role: "Alternative LLM synthesis provider (optional if Groq is set)",
       configured: apiKeyStatus.openaiConfigured,
-      required: true,
+      required: false,
+    },
+    {
+      name: "BRAVE_SEARCH_API_KEY",
+      role: "Enhanced web search (free open-source APIs run automatically if omitted)",
+      configured: apiKeyStatus.braveConfigured,
+      required: false,
     },
     {
       name: "FIRECRAWL_API_KEY",
-      role: "Permitted public-page markdown extraction (recommended)",
+      role: "JS-rendered public-page extraction (direct public fetch runs if omitted)",
       configured: apiKeyStatus.firecrawlConfigured,
       required: false,
     },

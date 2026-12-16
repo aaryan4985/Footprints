@@ -90,6 +90,55 @@ export async function extractLinkedInIdentity(
     }
   }
 
+  // Try respectful unchallenged DuckDuckGo public index snippet when Brave key is absent
+  try {
+    const ddgUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(
+      `site:linkedin.com/in/${slug}`
+    )}`;
+    const res = await fetch(ddgUrl, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (compatible; FootprintResearch/1.0)",
+        Accept: "text/html",
+      },
+      signal: AbortSignal.timeout(6000),
+    });
+    if (res.ok && res.status === 200) {
+      const html = await res.text();
+      const lower = html.slice(0, 3000).toLowerCase();
+      if (
+        !lower.includes("captcha") &&
+        !lower.includes("anomaly") &&
+        !lower.includes("challenge")
+      ) {
+        const match =
+          /<a[^>]*class="result__a"[^>]*>([\s\S]*?)<\/a>[\s\S]*?<a[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/a>/i.exec(
+            html
+          );
+        if (match) {
+          const cleanText = `${match[1]} — ${match[2]}`
+            .replace(/<[^>]+>/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+          const parsed = parseProfileText(
+            cleanText,
+            linkedinUrl,
+            slug,
+            "search_snippet"
+          );
+          if (parsed) {
+            return {
+              identity: parsed,
+              needsManualIdentity: !parsed.currentEmployer && !parsed.headline,
+              notes: "Extracted publicly indexed LinkedIn metadata via open web index.",
+            };
+          }
+        }
+      }
+    }
+  } catch {
+    // Fall through to manual identity confirmation
+  }
+
   // Fallback partial draft from URL slug so user can confirm/fill manual identity
   const guessedName = inferNameFromLinkedInSlug(slug);
   return {

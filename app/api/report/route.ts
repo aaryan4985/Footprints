@@ -28,9 +28,9 @@ export async function POST(request: NextRequest) {
     }
 
     const apiKeyStatus = getApiKeyStatus();
-    if (!apiKeyStatus.openaiConfigured) {
+    if (apiKeyStatus.llmProvider === "none") {
       return NextResponse.json(
-        { error: "OPENAI_API_KEY is not configured." },
+        { error: "GROQ_API_KEY or OPENAI_API_KEY is not configured." },
         { status: 400 }
       );
     }

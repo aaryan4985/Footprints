@@ -34,20 +34,32 @@ export function getApiKeyStatus(): ApiKeyStatus {
   const braveConfigured = Boolean(process.env.BRAVE_SEARCH_API_KEY?.trim());
   const firecrawlConfigured = Boolean(process.env.FIRECRAWL_API_KEY?.trim());
   const openaiConfigured = Boolean(process.env.OPENAI_API_KEY?.trim());
+  const groqConfigured = Boolean(process.env.GROQ_API_KEY?.trim());
+
+  const llmProvider: ApiKeyStatus["llmProvider"] = groqConfigured
+    ? "groq"
+    : openaiConfigured
+    ? "openai"
+    : "none";
+
+  const searchProvider: ApiKeyStatus["searchProvider"] = braveConfigured
+    ? "brave"
+    : "open_discovery";
 
   const missingRequired: string[] = [];
-  if (!braveConfigured) missingRequired.push("BRAVE_SEARCH_API_KEY");
-  if (!openaiConfigured) missingRequired.push("OPENAI_API_KEY");
-  // Firecrawl enhances public page extraction; track it clearly if missing too
-  const allMissing = [...missingRequired];
-  if (!firecrawlConfigured) allMissing.push("FIRECRAWL_API_KEY");
+  if (!groqConfigured && !openaiConfigured) {
+    missingRequired.push("GROQ_API_KEY (or OPENAI_API_KEY)");
+  }
 
   return {
     braveConfigured,
     firecrawlConfigured,
     openaiConfigured,
-    missingRequired: allMissing,
-    canRunLive: braveConfigured && openaiConfigured,
+    groqConfigured,
+    searchProvider,
+    llmProvider,
+    missingRequired,
+    canRunLive: groqConfigured || openaiConfigured,
   };
 }
 
