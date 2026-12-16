@@ -1,69 +1,129 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { motion } from "framer-motion";
+import { Navbar } from "@/components/landing/Navbar";
+import { UrlAnalyzerForm } from "@/components/landing/UrlAnalyzerForm";
+import { ExampleDossierPreview } from "@/components/landing/ExampleDossierPreview";
+import { MethodologySection } from "@/components/landing/MethodologySection";
+
+export default function HomePage() {
+  const router = useRouter();
+  const [isLaunchingDemo, setIsLaunchingDemo] = React.useState(false);
+
+  async function handleLaunchDemo() {
+    setIsLaunchingDemo(true);
+    try {
+      const res = await fetch("/api/analyse", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ demo: true }),
+      });
+      const data = await res.json();
+      if (data.sessionId) {
+        router.push(`/research/${data.sessionId}`);
+        return;
+      }
+    } catch {
+      // Fallback to direct demo id route
+    }
+    router.push("/research/demo-sample");
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+    <div className="min-h-screen flex flex-col bg-[#0A0B0A]">
+      <Navbar
+        onLaunchDemo={handleLaunchDemo}
+        isLaunchingDemo={isLaunchingDemo}
+      />
+
+      <main className="flex-1 editorial-grid-bg">
+        <div className="mx-auto max-w-6xl px-6 lg:px-8 pt-16 sm:pt-24">
+          {/* Asymmetric Editorial Hero */}
+          <motion.section
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+            className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-end"
           >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+            <div className="lg:col-span-9 space-y-7">
+              <div className="inline-flex items-center gap-3 border border-[#242823] bg-[#101210] px-3 py-1">
+                <span className="h-1.5 w-1.5 bg-[#C5F82A]" />
+                <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#B8BCB5]">
+                  PUBLIC WEB INTELLIGENCE / 001
+                </span>
+              </div>
+
+              <h1 className="text-5xl sm:text-6xl lg:text-[4.5rem] font-medium tracking-[-0.03em] leading-[0.98] text-[#F1F2EE]">
+                One profile.
+                <br />
+                <span className="font-editorial italic font-normal text-[#C5F82A]">
+                  The rest of the internet.
+                </span>
+              </h1>
+
+              <p className="max-w-xl text-base sm:text-lg text-[#9A9E98] leading-relaxed">
+                Discover the professional footprint behind a LinkedIn profile.
+                Search, connect and verify publicly available information across
+                the web.
+              </p>
+
+              <div className="pt-2">
+                <UrlAnalyzerForm
+                  onLaunchDemo={handleLaunchDemo}
+                  isLaunchingDemo={isLaunchingDemo}
+                />
+              </div>
+            </div>
+
+            <div className="lg:col-span-3 hidden lg:block border-l border-[#222521] pl-6 pb-2 space-y-5">
+              <div className="space-y-1">
+                <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#6E736C]">
+                  VECTORS QUERIED
+                </div>
+                <div className="font-mono text-sm text-[#E5E7E2]">
+                  06 Discovery Channels
+                </div>
+              </div>
+              <div className="space-y-1">
+                <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#6E736C]">
+                  ATTRIBUTION STANDARD
+                </div>
+                <div className="font-mono text-sm text-[#E5E7E2]">
+                  Confirmed / Likely / Unverified
+                </div>
+              </div>
+              <div className="space-y-1">
+                <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#6E736C]">
+                  SESSION RETENTION
+                </div>
+                <div className="font-mono text-sm text-[#C5F82A]">
+                  Ephemeral Memory Only
+                </div>
+              </div>
+            </div>
+          </motion.section>
+
+          <ExampleDossierPreview
+            onLaunchDemo={handleLaunchDemo}
+            isLaunchingDemo={isLaunchingDemo}
+          />
+
+          <MethodologySection />
         </div>
       </main>
+
+      <footer className="border-t border-[#1D201C] bg-[#090A09]">
+        <div className="mx-auto max-w-6xl px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#6E736C]">
+          <div className="font-mono tracking-wider">
+            FOOTPRINT // DIGITAL FOOTPRINT INTELLIGENCE
+          </div>
+          <div className="font-mono text-[11px]">
+            No database • Public web sources only • Evidence-linked synthesis
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }
